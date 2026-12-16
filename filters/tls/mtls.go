@@ -198,6 +198,27 @@ func matchesDNSWildcard(name, suffix string) bool {
 	return label != "" && !strings.Contains(label, ".")
 }
 
+// normalizeURI lowercases the scheme and host of a URI, which RFC 5280
+// section 7.4 requires to be compared case-insensitively. Userinfo, path,
+// query and fragment stay case-sensitive.
+func normalizeURI(s string) string {
+	colon := strings.IndexByte(s, ':')
+	if colon < 0 {
+		return s
+	}
+	scheme, rest := strings.ToLower(s[:colon]), s[colon+1:]
+	if !strings.HasPrefix(rest, "//") {
+		return scheme + ":" + rest
+	}
+	authority := rest[2:]
+	end := strings.IndexAny(authority, "/?#")
+	if end < 0 {
+		end = len(authority)
+	}
+	hostStart := strings.LastIndexByte(authority[:end], '@') + 1
+	return scheme + "://" + authority[:hostStart] + strings.ToLower(authority[hostStart:end]) + authority[end:]
+}
+
 func (ms *mtlsSpec) Name() string {
 	return ms.typ.String()
 }
@@ -315,6 +336,7 @@ func (ms *mtlsSpec) CreateFilter(args []any) (filters.Filter, error) {
 			if u, err := url.Parse(s); err != nil || u.Scheme == "" {
 				return nil, filters.ErrInvalidFilterParameters
 			}
+			s = normalizeURI(s)
 			if strings.ContainsAny(s, "*") {
 				if _, err := path.Match(s, ""); err != nil {
 					return nil, filters.ErrInvalidFilterParameters
@@ -439,14 +461,15 @@ func (mf *mtlsFilter) Request(ctx filters.FilterContext) {
 		// Check URI SANs against the allowlist (exact or glob match).
 		for _, u := range leafCert.URIs {
 			uStr := u.String()
-			if _, ok := mf.allowedURIs[uStr]; ok {
+			normalized := normalizeURI(uStr)
+			if _, ok := mf.allowedURIs[normalized]; ok {
 				allowed = true
 				auditCertData.WriteString("SAN URI: ")
 				auditCertData.WriteString(uStr)
 				break
 			}
 			for _, glob := range mf.allowedURIGlobs {
-				if ok, _ := path.Match(glob, uStr); ok {
+				if ok, _ := path.Match(glob, normalized); ok {
 					allowed = true
 					auditCertData.WriteString("SAN URI: ")
 					auditCertData.WriteString(uStr)

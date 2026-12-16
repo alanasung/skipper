@@ -737,8 +737,10 @@ Example:
 ### mtlsSanURI
 
 This authz filter checks URIs of the SAN value of the provided
-certificate. It supports exact match and globbing. You have to use
-`mtlsAuthn()` to verify validity.
+certificate. It supports exact match and globbing. As required by
+RFC 5280, the scheme and host are compared case-insensitively; the rest
+of the URI is case-sensitive. You have to use `mtlsAuthn()` to verify
+validity.
 
 Parameters are one or more:
 
